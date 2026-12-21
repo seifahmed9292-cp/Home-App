@@ -1,4 +1,4 @@
-const CACHE_NAME = 'beitna-v1';
+const CACHE_NAME = 'beitna-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -32,6 +32,16 @@ self.addEventListener('fetch', (event) => {
         return res;
       }).catch(() => cached);
       return cached || net;
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      if (list.length > 0) return list[0].focus();
+      return clients.openWindow('./');
     })
   );
 });

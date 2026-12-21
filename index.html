@@ -301,8 +301,9 @@
         </div>
       </div>
       <div class="topbar-actions">
-        <button class="icon-btn" id="themeBtn" onclick="toggleTheme()">🌙</button>
-        <button class="icon-btn" onclick="openSettingsModal()">⚙️</button>
+        <button class="icon-btn" id="notifBtn" onclick="enableNotifications()" title="تفعيل الإشعارات">🔕</button>
+        <button class="icon-btn" id="themeBtn" onclick="toggleTheme()" title="تغيير المظهر">🌙</button>
+        <button class="icon-btn" onclick="openSettingsModal()" title="الإعدادات">⚙️</button>
       </div>
     </header>
 
@@ -651,12 +652,13 @@
     const STORAGE_KEY = 'beitna_family_v1';
     const FB_CONFIG_KEY = 'beitna_fb_config';
     const USER_KEY = 'beitna_active_user';
+    const THEME_KEY = 'beitna_local_theme';
+    const LAST_NOTIF_KEY = 'beitna_last_notif_ts';
 
     const DAYS = ['السبت', 'الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
     const MEAL_IDEAS = ['مكرونة وايت صوص وفراخ', 'برجر بيتي', 'ستيك مشوي وبطاطس', 'فراخ مشوية وأرز', 'كفتة ومكرونة', 'صينية بطاطس بالفراخ', 'سمك وأرز صيادية', 'كشري', 'محشي وفراخ', 'شاورما بيتي'];
 
     const defaultState = () => ({
-      dark: false,
       shopping: [], // {id, text, cat, done, by}
       meals: DAYS.map(d => ({ day: d, meal: '' })),
       babyProfile: { diaper: '', clothes: '', shoe: '', weight: '' },
@@ -668,9 +670,11 @@
 
     let state = loadState();
     let activeUser = localStorage.getItem(USER_KEY) || 'سيف';
+    let isDark = localStorage.getItem(THEME_KEY) === 'dark';
     let currentShopCat = 'سوبر ماركت';
     let db = null;
     let isRemoteUpdate = false;
+    let initialSnapLoaded = false;
 
     function loadState() {
       try {
@@ -679,14 +683,17 @@
       } catch { return defaultState(); }
     }
 
-    function saveState() {
+    function saveState(notifMessage = null) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       renderAll();
       if (db && !isRemoteUpdate) {
+        const now = Date.now();
+        localStorage.setItem(LAST_NOTIF_KEY, String(now));
         db.collection('beitna_app').doc('family_state').set({
           payload: JSON.stringify(state),
-          updatedAt: Date.now(),
-          updatedBy: activeUser
+          updatedAt: now,
+          updatedBy: activeUser,
+          lastEvent: notifMessage || null
         }).catch(() => {});
       }
     }
@@ -694,6 +701,50 @@
     function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
     function fmt(n) { return Math.round(Number(n) || 0).toLocaleString('ar-EG') + ' ج.م'; }
     function todayISO() { return new Date().toISOString().slice(0, 10); }
+
+    // ==================== NOTIFICATIONS ====================
+    function updateNotifIcon() {
+      const btn = document.getElementById('notifBtn');
+      if (!('Notification' in window)) { btn.style.display = 'none'; return; }
+      btn.textContent = Notification.permission === 'granted' ? '🔔' : '🔕';
+    }
+
+    function enableNotifications() {
+      if (!('Notification' in window)) return showToast('المتصفح لا يدعم الإشعارات');
+      if (Notification.permission === 'granted') {
+        showToast('الإشعارات مفعّلة بالفعل 🔔');
+        return;
+      }
+      Notification.requestPermission().then((perm) => {
+        updateNotifIcon();
+        if (perm === 'granted') {
+          showToast('تم تفعيل الإشعارات بنجاح 🔔');
+          fireNotification('بيتنا 🏡', 'الإشعارات شغالة دلوقتي!');
+        } else {
+          showToast('تم رفض إذن الإشعارات من الموبايل');
+        }
+      });
+    }
+
+    function fireNotification(title, body) {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+        navigator.serviceWorker.ready.then((reg) => {
+          reg.showNotification(title, {
+            body,
+            icon: 'icon-192.png',
+            badge: 'icon-192.png',
+            vibrate: [200, 100, 200],
+            dir: 'rtl',
+            lang: 'ar'
+          });
+        }).catch(() => {
+          try { new Notification(title, { body, icon: 'icon-192.png' }); } catch {}
+        });
+      } else {
+        try { new Notification(title, { body, icon: 'icon-192.png' }); } catch {}
+      }
+    }
 
     // ==================== FIREBASE SYNC ====================
     function initFirebase() {
@@ -707,11 +758,23 @@
         document.getElementById('syncText').textContent = 'متصلين سوا';
         db.collection('beitna_app').doc('family_state').onSnapshot((doc) => {
           if (doc.exists && doc.data().payload) {
+            const data = doc.data();
             isRemoteUpdate = true;
-            state = Object.assign(defaultState(), JSON.parse(doc.data().payload));
+            state = Object.assign(defaultState(), JSON.parse(data.payload));
             localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
             renderAll();
             isRemoteUpdate = false;
+
+            // Fire notification if the OTHER user added something new
+            const lastSeen = Number(localStorage.getItem(LAST_NOTIF_KEY) || 0);
+            if (initialSnapLoaded && data.updatedAt > lastSeen && data.updatedBy && data.updatedBy !== activeUser && data.lastEvent) {
+              localStorage.setItem(LAST_NOTIF_KEY, String(data.updatedAt));
+              fireNotification(`بيتنا • ${data.updatedBy}`, data.lastEvent);
+              showToast(`🔔 ${data.updatedBy}: ${data.lastEvent}`);
+            } else if (data.updatedAt) {
+              localStorage.setItem(LAST_NOTIF_KEY, String(data.updatedAt));
+            }
+            initialSnapLoaded = true;
           }
         });
       } catch {
@@ -735,7 +798,7 @@
       setTimeout(() => location.reload(), 500);
     }
 
-    // ==================== USER & THEME ====================
+    // ==================== USER & LOCAL THEME ====================
     function setActiveUser(name) {
       activeUser = name;
       localStorage.setItem(USER_KEY, name);
@@ -743,13 +806,20 @@
       renderAll();
       showToast(`أهلاً يا ${name} 🏡`);
     }
-    function toggleTheme() { state.dark = !state.dark; saveState(); }
+
+    function toggleTheme() {
+      isDark = !isDark;
+      localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+      document.body.classList.toggle('dark', isDark);
+      document.getElementById('themeBtn').textContent = isDark ? '☀️' : '🌙';
+    }
 
     // ==================== RENDER ALL ====================
     function renderAll() {
-      document.body.classList.toggle('dark', !!state.dark);
-      document.getElementById('themeBtn').textContent = state.dark ? '☀️' : '🌙';
+      document.body.classList.toggle('dark', isDark);
+      document.getElementById('themeBtn').textContent = isDark ? '☀️' : '🌙';
       document.getElementById('activeUserPill').textContent = '👤 ' + activeUser;
+      updateNotifIcon();
       renderHome();
       renderShopping();
       renderMeals();
@@ -815,7 +885,7 @@
       if (!text) return;
       state.shopping.unshift({ id: uid(), text, cat: currentShopCat, done: false, by: activeUser });
       inp.value = '';
-      saveState();
+      saveState(`أضاف طلب جديد: ${text} (${currentShopCat})`);
       showToast('تمت الإضافة لقائمة البيت ✓');
     }
 
@@ -888,7 +958,7 @@
 
     function updateMeal(idx, val) {
       state.meals[idx].meal = val.trim();
-      saveState();
+      saveState(`حدّث أكلة يوم ${state.meals[idx].day}: ${val.trim()}`);
       showToast('تم حفظ الأكلة ✓');
     }
 
@@ -937,7 +1007,7 @@
       document.getElementById('medName').value = '';
       document.getElementById('medDose').value = '';
       closeModal('medModal');
-      saveState();
+      saveState(`سجّل جرعة لبلال: ${name} (${dose})`);
       showToast('تم تسجيل الجرعة ✓');
     }
 
@@ -973,7 +1043,7 @@
       document.getElementById('docTitle').value = '';
       document.getElementById('docNote').value = '';
       closeModal('docModal');
-      saveState();
+      saveState(`أضاف موعد لبلال: ${title} (${date})`);
       showToast('تم الحفظ ✓');
     }
 
@@ -1015,7 +1085,7 @@
       document.getElementById('expAmount').value = '';
       document.getElementById('expTitle').value = '';
       closeModal('expenseModal');
-      saveState();
+      saveState(`سجّل مصروف: ${title} (${fmt(amount)})`);
       showToast('تم تسجيل المصروف ✓');
     }
 
