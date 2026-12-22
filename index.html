@@ -640,6 +640,23 @@
           <button class="btn btn-outline btn-sm" onclick="disconnectFirebase()">فصل الربط</button>
         </div>
       </div>
+      <div class="card" style="background:var(--surface-2); padding:12px; margin-bottom:12px;">
+        <div style="font-size:13px; font-weight:800; color:var(--primary-dark); margin-bottom:4px;">✈️ إشعارات تليجرام (تصل والتطبيق مقفول)</div>
+        <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:8px;">
+          اكتب بيانات البوت مرة واحدة وهتتزامن تلقائياً على الموبايلين، وأي حاجة تتضاف هتوصلكم فوراً على تليجرام.
+        </div>
+        <div class="form-group" style="margin-bottom:8px;">
+          <input type="text" class="form-control" id="tgTokenInput" style="font-family:monospace; font-size:11.5px; direction:ltr;" placeholder="Bot Token (مثلاً: 123456:ABC-DEF...)" />
+        </div>
+        <div class="form-group" style="margin-bottom:8px;">
+          <input type="text" class="form-control" id="tgChatIdInput" style="font-family:monospace; font-size:11.5px; direction:ltr;" placeholder="Chat ID (مثلاً: -100123456789)" />
+        </div>
+        <div class="grid-2">
+          <button class="btn btn-primary btn-sm" onclick="saveTelegramConfig()">💾 حفظ تليجرام</button>
+          <button class="btn btn-outline btn-sm" onclick="testTelegram()">🧪 تجربة إرسال</button>
+        </div>
+      </div>
+
       <div class="grid-2">
         <button class="btn btn-outline btn-sm" onclick="exportBackup()">💾 نسخة احتياطية</button>
         <button class="btn btn-outline btn-sm" onclick="document.getElementById('restoreFile').click()">📥 استرجاع نسخة</button>
@@ -659,6 +676,7 @@
     const MEAL_IDEAS = ['مكرونة وايت صوص وفراخ', 'برجر بيتي', 'ستيك مشوي وبطاطس', 'فراخ مشوية وأرز', 'كفتة ومكرونة', 'صينية بطاطس بالفراخ', 'سمك وأرز صيادية', 'كشري', 'محشي وفراخ', 'شاورما بيتي'];
 
     const defaultState = () => ({
+      telegram: { token: '', chatId: '' },
       shopping: [], // {id, text, cat, done, by}
       meals: DAYS.map(d => ({ day: d, meal: '' })),
       babyProfile: { diaper: '', clothes: '', shoe: '', weight: '' },
@@ -686,6 +704,9 @@
     function saveState(notifMessage = null) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       renderAll();
+      if (!isRemoteUpdate && notifMessage) {
+        sendTelegramNotif(`🏡 بيتنا • ${activeUser}\n${notifMessage}`);
+      }
       if (db && !isRemoteUpdate) {
         const now = Date.now();
         localStorage.setItem(LAST_NOTIF_KEY, String(now));
@@ -696,6 +717,49 @@
           lastEvent: notifMessage || null
         }).catch(() => {});
       }
+    }
+
+    function sendTelegramNotif(text) {
+      const tg = state.telegram || {};
+      if (!tg.token || !tg.chatId) return;
+      fetch(`https://api.telegram.org/bot${tg.token.trim()}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: tg.chatId.trim(),
+          text: text
+        })
+      }).catch(() => {});
+    }
+
+    function saveTelegramConfig() {
+      const token = document.getElementById('tgTokenInput').value.trim();
+      const chatId = document.getElementById('tgChatIdInput').value.trim();
+      state.telegram = { token, chatId };
+      saveState();
+      showToast('تم حفظ إعدادات تليجرام ✓');
+    }
+
+    function testTelegram() {
+      const token = document.getElementById('tgTokenInput').value.trim();
+      const chatId = document.getElementById('tgChatIdInput').value.trim();
+      if (!token || !chatId) return showToast('اكتب Bot Token و Chat ID الأول');
+      state.telegram = { token, chatId };
+      saveState();
+      fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: chatId,
+          text: `🏡 بيتنا • تجربة إشعار\nتم ربط إشعارات تليجرام بنجاح بواسطة ${activeUser} ✅`
+        })
+      })
+      .then(r => r.json())
+      .then(res => {
+        if (res && res.ok) showToast('تم إرسال رسالة التجربة بنجاح ✈️');
+        else showToast('تأكد من صحة الـ Token والـ Chat ID');
+      })
+      .catch(() => showToast('تعذر الاتصال بتليجرام'));
     }
 
     function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
@@ -871,6 +935,7 @@
       document.getElementById('shop-sub-meals').style.display = sub === 'meals' ? 'block' : 'none';
       document.getElementById('tabShopBtn').classList.toggle('active', sub === 'list');
       document.getElementById('tabMealsBtn').classList.toggle('active', sub === 'meals');
+      localStorage.setItem('beitna_active_shop_sub', sub);
     }
 
     function setShopCat(cat, btn) {
@@ -1113,6 +1178,9 @@
     // ==================== SETTINGS & BACKUP ====================
     function openSettingsModal() {
       document.getElementById('fbConfigInput').value = localStorage.getItem(FB_CONFIG_KEY) || '';
+      const tg = state.telegram || {};
+      document.getElementById('tgTokenInput').value = tg.token || '';
+      document.getElementById('tgChatIdInput').value = tg.chatId || '';
       openModal('settingsModal');
     }
 
@@ -1141,12 +1209,14 @@
     }
 
     // ==================== NAVIGATION & HELPERS ====================
-    function switchTab(tab) {
+    function switchTab(tab, smooth = true) {
+      if (!document.getElementById('view-' + tab)) tab = 'home';
       document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
       document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
       document.getElementById('view-' + tab).classList.add('active');
       document.getElementById('nav-' + tab).classList.add('active');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      localStorage.setItem('beitna_active_tab', tab);
+      if (smooth) window.scrollTo({ top: 0, behavior: 'smooth' });
     }
     function openModal(id) { document.getElementById(id).classList.add('open'); }
     function closeModal(id) { document.getElementById(id).classList.remove('open'); }
@@ -1168,6 +1238,11 @@
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
     }
+
+    const savedTab = localStorage.getItem('beitna_active_tab');
+    if (savedTab) switchTab(savedTab, false);
+    const savedShopSub = localStorage.getItem('beitna_active_shop_sub');
+    if (savedShopSub) switchShopSub(savedShopSub);
 
     renderAll();
     initFirebase();
