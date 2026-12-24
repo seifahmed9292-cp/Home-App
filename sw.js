@@ -1,4 +1,4 @@
-const CACHE_NAME = 'beitna-v5';
+const CACHE_NAME = 'beitna-v6';
 const ASSETS = [
   './',
   './index.html',

@@ -424,7 +424,7 @@
       <div class="card">
         <div class="card-header">
           <div class="card-title">💊 الأدوية والفيتامينات (بلال)</div>
-          <button class="btn btn-accent btn-sm" onclick="openModal('medModal')">+ تسجيل جرعة</button>
+          <button class="btn btn-accent btn-sm" onclick="openMedModal()">+ تسجيل جرعة</button>
         </div>
         <div id="babyMedsList"></div>
       </div>
@@ -459,7 +459,7 @@
       <div class="card">
         <div class="card-header">
           <div class="card-title">🩺 مواعيد الدكتور والتطعيمات</div>
-          <button class="btn btn-primary btn-sm" onclick="openModal('docModal')">+ إضافة</button>
+          <button class="btn btn-primary btn-sm" onclick="openDocModal()">+ إضافة</button>
         </div>
         <div id="babyDocsList"></div>
       </div>
@@ -485,7 +485,7 @@
         <div class="progress-track" style="margin-bottom:12px;">
           <div class="progress-fill" id="budBar" style="width:0%"></div>
         </div>
-        <button class="btn btn-primary btn-block" onclick="openModal('expenseModal')">+ تسجيل مصروف جديد</button>
+        <button class="btn btn-primary btn-block" onclick="openExpenseModal()">+ تسجيل مصروف جديد</button>
       </div>
 
       <div class="card">
@@ -526,13 +526,50 @@
     </div>
   </div>
 
+  <!-- Edit Shopping Item Modal -->
+  <div class="modal-backdrop" id="editShopModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div class="modal-title">✏️ تعديل الطلب</div>
+        <button class="close-btn" onclick="closeModal('editShopModal')">×</button>
+      </div>
+      <input type="hidden" id="editShopId" />
+      <div class="form-group">
+        <label class="form-label">اسم الطلب</label>
+        <input type="text" class="form-control" id="editShopText" />
+      </div>
+      <div class="grid-2">
+        <div class="form-group">
+          <label class="form-label">القسم</label>
+          <select class="form-control" id="editShopCat">
+            <option value="سوبر ماركت">🛒 سوبر ماركت</option>
+            <option value="خضار وفاكهة">🥦 خضار وفاكهة</option>
+            <option value="صيدلية">💊 صيدلية</option>
+            <option value="بلال">👶 بلال</option>
+            <option value="البيت">🏠 البيت</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">الأولوية</label>
+          <select class="form-control" id="editShopPrio">
+            <option value="high">🔴 ضروري دلوقتي</option>
+            <option value="med">🟡 متوسط</option>
+            <option value="low">🔵 مؤجل (براحتنا)</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-block" onclick="saveEditShop()">حفظ التعديل</button>
+    </div>
+  </div>
+
   <!-- Add Medicine Modal -->
   <div class="modal-backdrop" id="medModal">
     <div class="modal-sheet">
       <div class="modal-header">
-        <div class="modal-title">💊 تسجيل جرعة دواء أو فيتامين</div>
+        <div class="modal-title" id="medModalTitle">💊 تسجيل جرعة دواء أو فيتامين</div>
         <button class="close-btn" onclick="closeModal('medModal')">×</button>
       </div>
+      <input type="hidden" id="editMedId" />
       <div class="form-group">
         <label class="form-label">اسم الدواء أو الفيتامين</label>
         <input type="text" class="form-control" id="medName" placeholder="مثلاً: فيتامين د / خافض حرارة / مضاد حيوي" />
@@ -584,9 +621,10 @@
   <div class="modal-backdrop" id="docModal">
     <div class="modal-sheet">
       <div class="modal-header">
-        <div class="modal-title">🩺 إضافة موعد دكتور أو تطعيم</div>
+        <div class="modal-title" id="docModalTitle">🩺 إضافة موعد دكتور أو تطعيم</div>
         <button class="close-btn" onclick="closeModal('docModal')">×</button>
       </div>
+      <input type="hidden" id="editDocId" />
       <div class="form-group">
         <label class="form-label">العنوان</label>
         <input type="text" class="form-control" id="docTitle" placeholder="مثلاً: تطعيم السنة / كشف متابعة" />
@@ -609,9 +647,10 @@
   <div class="modal-backdrop" id="expenseModal">
     <div class="modal-sheet">
       <div class="modal-header">
-        <div class="modal-title">💰 تسجيل مصروف للبيت</div>
+        <div class="modal-title" id="expenseModalTitle">💰 تسجيل مصروف للبيت</div>
         <button class="close-btn" onclick="closeModal('expenseModal')">×</button>
       </div>
+      <input type="hidden" id="editExpId" />
       <div class="grid-2">
         <div class="form-group">
           <label class="form-label">المبلغ (ج.م)</label>
@@ -1027,6 +1066,33 @@
       if (it) { it.done = !it.done; saveState(); }
     }
 
+    function openEditShop(id) {
+      const it = state.shopping.find(x => x.id === id);
+      if (!it) return;
+      document.getElementById('editShopId').value = it.id;
+      document.getElementById('editShopText').value = it.text || '';
+      document.getElementById('editShopCat').value = it.cat || 'سوبر ماركت';
+      document.getElementById('editShopPrio').value = it.prio || 'med';
+      openModal('editShopModal');
+    }
+
+    function saveEditShop() {
+      const id = document.getElementById('editShopId').value;
+      const text = document.getElementById('editShopText').value.trim();
+      const cat = document.getElementById('editShopCat').value;
+      const prio = document.getElementById('editShopPrio').value;
+      if (!text) return showToast('اكتب اسم الطلب');
+      const it = state.shopping.find(x => x.id === id);
+      if (it) {
+        it.text = text;
+        it.cat = cat;
+        it.prio = prio;
+        closeModal('editShopModal');
+        saveState(`عدّل طلب: ${text} (${getPrio(prio).label})`);
+        showToast('تم تعديل الطلب ✓');
+      }
+    }
+
     function deleteShop(id) {
       state.shopping = state.shopping.filter(x => x.id !== id);
       saveState();
@@ -1060,7 +1126,10 @@
                   </div>
                 </div>
               </div>
-              <button class="mini-btn" onclick="deleteShop('${item.id}')">🗑️</button>
+              <div style="display:flex; gap:5px;">
+                <button class="mini-btn" onclick="openEditShop('${item.id}')" title="تعديل">✏️</button>
+                <button class="mini-btn" onclick="deleteShop('${item.id}')" title="حذف">🗑️</button>
+              </div>
             </div>`;
           }).join('')
         : '<div class="empty-state">مفيش طلبات في الفلتر ده حالياً.</div>';
@@ -1127,7 +1196,10 @@
                 <div class="item-title">💊 ${escapeHtml(m.name)} <span class="badge b-rose">${escapeHtml(m.dose)}</span></div>
                 <div class="item-sub">${m.date} • الساعة ${m.time} • أداهاله: ${escapeHtml(m.by)}</div>
               </div>
-              <button class="mini-btn" onclick="deleteMed('${m.id}')">🗑️</button>
+              <div style="display:flex; gap:5px;">
+                <button class="mini-btn" onclick="openMedModal('${m.id}')" title="تعديل">✏️</button>
+                <button class="mini-btn" onclick="deleteMed('${m.id}')" title="حذف">🗑️</button>
+              </div>
             </div>`).join('')
         : '<div class="empty-state">سجّل هنا أي دواء أو فيتامين ياخده بلال عشان تبقوا متابعين سوا.</div>';
 
@@ -1138,22 +1210,45 @@
                 <div class="item-title">🩺 ${escapeHtml(d.title)}</div>
                 <div class="item-sub">📅 ${d.date} ${d.note ? '• ' + escapeHtml(d.note) : ''}</div>
               </div>
-              <button class="mini-btn" onclick="deleteDoc('${d.id}')">🗑️</button>
+              <div style="display:flex; gap:5px;">
+                <button class="mini-btn" onclick="openDocModal('${d.id}')" title="تعديل">✏️</button>
+                <button class="mini-btn" onclick="deleteDoc('${d.id}')" title="حذف">🗑️</button>
+              </div>
             </div>`).join('')
         : '<div class="empty-state">مفيش مواعيد دكتور أو تطعيمات مسجلة.</div>';
     }
 
+    function openMedModal(id = null) {
+      const m = id ? state.meds.find(x => x.id === id) : null;
+      document.getElementById('medModalTitle').textContent = m ? '✏️ تعديل جرعة لبلال' : '💊 تسجيل جرعة دواء أو فيتامين';
+      document.getElementById('editMedId').value = m ? m.id : '';
+      document.getElementById('medName').value = m ? m.name : '';
+      document.getElementById('medDose').value = m ? m.dose : '';
+      document.getElementById('medTime').value = m ? m.time : new Date().toTimeString().slice(0,5);
+      openModal('medModal');
+    }
+
     function saveMed() {
+      const id = document.getElementById('editMedId').value;
       const name = document.getElementById('medName').value.trim();
       const dose = document.getElementById('medDose').value.trim() || 'جرعة';
       const time = document.getElementById('medTime').value || new Date().toTimeString().slice(0,5);
       if (!name) return showToast('اكتب اسم الدواء');
-      state.meds.unshift({ id: uid(), name, dose, time, date: todayISO(), by: activeUser });
+      if (id) {
+        const m = state.meds.find(x => x.id === id);
+        if (m) { m.name = name; m.dose = dose; m.time = time; }
+        closeModal('medModal');
+        saveState(`عدّل جرعة لبلال: ${name} (${dose})`);
+        showToast('تم تعديل الجرعة ✓');
+      } else {
+        state.meds.unshift({ id: uid(), name, dose, time, date: todayISO(), by: activeUser });
+        closeModal('medModal');
+        saveState(`سجّل جرعة لبلال: ${name} (${dose})`);
+        showToast('تم تسجيل الجرعة ✓');
+      }
+      document.getElementById('editMedId').value = '';
       document.getElementById('medName').value = '';
       document.getElementById('medDose').value = '';
-      closeModal('medModal');
-      saveState(`سجّل جرعة لبلال: ${name} (${dose})`);
-      showToast('تم تسجيل الجرعة ✓');
     }
 
     function deleteMed(id) { state.meds = state.meds.filter(x => x.id !== id); saveState(); }
@@ -1179,17 +1274,37 @@
       showToast('تم تحديث مقاسات بلال ✓');
     }
 
+    function openDocModal(id = null) {
+      const d = id ? state.docs.find(x => x.id === id) : null;
+      document.getElementById('docModalTitle').textContent = d ? '✏️ تعديل موعد دكتور / تطعيم' : '🩺 إضافة موعد دكتور أو تطعيم';
+      document.getElementById('editDocId').value = d ? d.id : '';
+      document.getElementById('docTitle').value = d ? d.title : '';
+      document.getElementById('docDate').value = d ? d.date : todayISO();
+      document.getElementById('docNote').value = d ? (d.note || '') : '';
+      openModal('docModal');
+    }
+
     function saveDocNote() {
+      const id = document.getElementById('editDocId').value;
       const title = document.getElementById('docTitle').value.trim();
       const date = document.getElementById('docDate').value || todayISO();
       const note = document.getElementById('docNote').value.trim();
       if (!title) return showToast('اكتب العنوان');
-      state.docs.unshift({ id: uid(), title, date, note });
+      if (id) {
+        const d = state.docs.find(x => x.id === id);
+        if (d) { d.title = title; d.date = date; d.note = note; }
+        closeModal('docModal');
+        saveState(`عدّل موعد لبلال: ${title} (${date})`);
+        showToast('تم تعديل الموعد ✓');
+      } else {
+        state.docs.unshift({ id: uid(), title, date, note });
+        closeModal('docModal');
+        saveState(`أضاف موعد لبلال: ${title} (${date})`);
+        showToast('تم الحفظ ✓');
+      }
+      document.getElementById('editDocId').value = '';
       document.getElementById('docTitle').value = '';
       document.getElementById('docNote').value = '';
-      closeModal('docModal');
-      saveState(`أضاف موعد لبلال: ${title} (${date})`);
-      showToast('تم الحفظ ✓');
     }
 
     function deleteDoc(id) { state.docs = state.docs.filter(x => x.id !== id); saveState(); }
@@ -1215,23 +1330,44 @@
               </div>
               <div style="display:flex; align-items:center; gap:6px;">
                 <strong style="color:var(--accent)">-${fmt(e.amount)}</strong>
-                <button class="mini-btn" onclick="deleteExpense('${e.id}')">🗑️</button>
+                <button class="mini-btn" onclick="openExpenseModal('${e.id}')" title="تعديل">✏️</button>
+                <button class="mini-btn" onclick="deleteExpense('${e.id}')" title="حذف">🗑️</button>
               </div>
             </div>`).join('')
         : '<div class="empty-state">مفيش مصاريف مسجلة الشهر ده.</div>';
     }
 
+    function openExpenseModal(id = null) {
+      const e = id ? state.expenses.find(x => x.id === id) : null;
+      document.getElementById('expenseModalTitle').textContent = e ? '✏️ تعديل مصروف' : '💰 تسجيل مصروف للبيت';
+      document.getElementById('editExpId').value = e ? e.id : '';
+      document.getElementById('expAmount').value = e ? e.amount : '';
+      document.getElementById('expCat').value = e ? e.cat : 'سوبر ماركت وأكل';
+      document.getElementById('expTitle').value = e ? e.title : '';
+      openModal('expenseModal');
+    }
+
     function saveExpense() {
+      const id = document.getElementById('editExpId').value;
       const amount = Number(document.getElementById('expAmount').value);
       const cat = document.getElementById('expCat').value;
       const title = document.getElementById('expTitle').value.trim() || cat;
       if (!amount || amount <= 0) return showToast('اكتب مبلغ صحيح');
-      state.expenses.unshift({ id: uid(), amount, cat, title, date: todayISO(), by: activeUser });
+      if (id) {
+        const e = state.expenses.find(x => x.id === id);
+        if (e) { e.amount = amount; e.cat = cat; e.title = title; }
+        closeModal('expenseModal');
+        saveState(`عدّل مصروف: ${title} (${fmt(amount)})`);
+        showToast('تم تعديل المصروف ✓');
+      } else {
+        state.expenses.unshift({ id: uid(), amount, cat, title, date: todayISO(), by: activeUser });
+        closeModal('expenseModal');
+        saveState(`سجّل مصروف: ${title} (${fmt(amount)})`);
+        showToast('تم تسجيل المصروف ✓');
+      }
+      document.getElementById('editExpId').value = '';
       document.getElementById('expAmount').value = '';
       document.getElementById('expTitle').value = '';
-      closeModal('expenseModal');
-      saveState(`سجّل مصروف: ${title} (${fmt(amount)})`);
-      showToast('تم تسجيل المصروف ✓');
     }
 
     function deleteExpense(id) { state.expenses = state.expenses.filter(x => x.id !== id); saveState(); }
