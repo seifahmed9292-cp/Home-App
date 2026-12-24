@@ -132,6 +132,24 @@
     body.dark .b-amber { color: #fbbf24; }
     .b-green { background: var(--green-soft); color: #047857; }
     body.dark .b-green { color: #34d399; }
+    .b-blue { background: var(--info-soft); color: #0284c7; }
+    body.dark .b-blue { color: #38bdf8; }
+    .prio-btn {
+      cursor: pointer; border: none; font-family: inherit;
+    }
+    .prio-row {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px;
+    }
+    .prio-opt {
+      padding: 6px 4px; border-radius: 10px; border: 1.5px solid var(--border);
+      background: var(--surface-2); color: var(--text-muted); font-family: inherit;
+      font-size: 11.5px; font-weight: 800; cursor: pointer; text-align: center;
+    }
+    .prio-opt.active-high { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+    .prio-opt.active-med { background: var(--warning-soft); color: #b45309; border-color: var(--warning); }
+    body.dark .prio-opt.active-med { color: #fbbf24; }
+    .prio-opt.active-low { background: var(--info-soft); color: #0284c7; border-color: var(--info); }
+    body.dark .prio-opt.active-low { color: #38bdf8; }
 
     /* Progress */
     .progress-track { height: 8px; background: var(--surface-2); border-radius: 99px; overflow: hidden; border: 1px solid var(--border); }
@@ -362,12 +380,23 @@
             <button class="smart-btn mic" id="shopMicBtn" onclick="startShopVoice()" title="تسجيل بالصوت">🎤</button>
             <button class="smart-btn add" onclick="addShopItem()">+</button>
           </div>
+          <div class="prio-row" id="shopPrioRow">
+            <button class="prio-opt active-high" data-prio="high" onclick="setShopPrio('high')">🔴 ضروري دلوقتي</button>
+            <button class="prio-opt" data-prio="med" onclick="setShopPrio('med')">🟡 متوسط</button>
+            <button class="prio-opt" data-prio="low" onclick="setShopPrio('low')">🔵 مؤجل (براحتنا)</button>
+          </div>
           <div class="chips-row" id="shopCatChips">
             <button class="chip active" onclick="setShopCat('سوبر ماركت', this)">🛒 سوبر ماركت</button>
             <button class="chip" onclick="setShopCat('خضار وفاكهة', this)">🥦 خضار وفاكهة</button>
             <button class="chip" onclick="setShopCat('صيدلية', this)">💊 صيدلية</button>
             <button class="chip" onclick="setShopCat('بلال', this)">👶 بلال</button>
             <button class="chip" onclick="setShopCat('البيت', this)">🏠 البيت</button>
+          </div>
+          <div class="chips-row" id="shopFilterPrioRow" style="border-top:1px solid var(--border); padding-top:8px; margin-top:2px;">
+            <button class="chip active" onclick="setShopPrioFilter('all', this)">الكل</button>
+            <button class="chip" onclick="setShopPrioFilter('high', this)">🔴 ضروري</button>
+            <button class="chip" onclick="setShopPrioFilter('med', this)">🟡 متوسط</button>
+            <button class="chip" onclick="setShopPrioFilter('low', this)">🔵 مؤجل</button>
           </div>
           <div id="shopItemsList"></div>
           <div style="display:flex; gap:8px; margin-top:12px;">
@@ -690,6 +719,15 @@
     let activeUser = localStorage.getItem(USER_KEY) || 'سيف';
     let isDark = localStorage.getItem(THEME_KEY) === 'dark';
     let currentShopCat = 'سوبر ماركت';
+    let currentShopPrio = 'high';
+    let shopPrioFilter = 'all';
+
+    const PRIO_META = {
+      high: { label: '🔴 ضروري', cls: 'b-rose', rank: 0 },
+      med:  { label: '🟡 متوسط', cls: 'b-amber', rank: 1 },
+      low:  { label: '🔵 مؤجل',  cls: 'b-blue', rank: 2 }
+    };
+    function getPrio(p) { return PRIO_META[p] || PRIO_META.med; }
     let db = null;
     let isRemoteUpdate = false;
     let initialSnapLoaded = false;
@@ -905,17 +943,21 @@
       document.getElementById('homeTodayMeal').textContent = todayMeal;
       document.getElementById('homeMedsCount').textContent = todayMeds.length;
 
-      document.getElementById('homeShopList').innerHTML = pendingShop.length
-        ? pendingShop.slice(0, 6).map(item => `
+      const sortedHomeShop = [...pendingShop].sort((a, b) => getPrio(a.prio).rank - getPrio(b.prio).rank);
+      document.getElementById('homeShopList').innerHTML = sortedHomeShop.length
+        ? sortedHomeShop.slice(0, 6).map(item => {
+            const pm = getPrio(item.prio);
+            return `
             <div class="list-item">
               <div class="list-left">
                 <button class="checkbox-btn" onclick="toggleShop('${item.id}')"></button>
                 <div class="item-info">
                   <div class="item-title">${escapeHtml(item.text)}</div>
-                  <div class="item-sub">${item.cat} • 👤 ${escapeHtml(item.by)}</div>
+                  <div class="item-sub"><span class="badge ${pm.cls}">${pm.label}</span> • ${item.cat} • 👤 ${escapeHtml(item.by)}</div>
                 </div>
               </div>
-            </div>`).join('')
+            </div>`;
+          }).join('')
         : '<div class="empty-state">مفيش طلبات ناقصة حالياً 🎉</div>';
 
       document.getElementById('homeMedsList').innerHTML = state.meds.length
@@ -944,13 +986,39 @@
       btn.classList.add('active');
     }
 
+    function setShopPrio(prio) {
+      currentShopPrio = prio;
+      document.querySelectorAll('#shopPrioRow .prio-opt').forEach(b => {
+        b.classList.remove('active-high', 'active-med', 'active-low');
+        if (b.dataset.prio === prio) b.classList.add('active-' + prio);
+      });
+    }
+
+    function setShopPrioFilter(f, btn) {
+      shopPrioFilter = f;
+      document.querySelectorAll('#shopFilterPrioRow .chip').forEach(c => c.classList.remove('active'));
+      btn.classList.add('active');
+      renderShopping();
+    }
+
+    function cycleShopPrio(id) {
+      const it = state.shopping.find(x => x.id === id);
+      if (!it) return;
+      const order = ['high', 'med', 'low'];
+      const cur = order.indexOf(it.prio || 'med');
+      it.prio = order[(cur + 1) % order.length];
+      saveState();
+      showToast(`تم تغيير الأولوية إلى: ${getPrio(it.prio).label}`);
+    }
+
     function addShopItem() {
       const inp = document.getElementById('shopInput');
       const text = inp.value.trim();
       if (!text) return;
-      state.shopping.unshift({ id: uid(), text, cat: currentShopCat, done: false, by: activeUser });
+      const pm = getPrio(currentShopPrio);
+      state.shopping.unshift({ id: uid(), text, cat: currentShopCat, prio: currentShopPrio, done: false, by: activeUser });
       inp.value = '';
-      saveState(`أضاف طلب جديد: ${text} (${currentShopCat})`);
+      saveState(`أضاف طلب (${pm.label}): ${text} - ${currentShopCat}`);
       showToast('تمت الإضافة لقائمة البيت ✓');
     }
 
@@ -971,20 +1039,31 @@
     }
 
     function renderShopping() {
-      const sorted = [...state.shopping].sort((a, b) => Number(a.done) - Number(b.done));
+      const filtered = state.shopping.filter(item => shopPrioFilter === 'all' || (item.prio || 'med') === shopPrioFilter);
+      const sorted = [...filtered].sort((a, b) => {
+        if (Number(a.done) !== Number(b.done)) return Number(a.done) - Number(b.done);
+        return getPrio(a.prio).rank - getPrio(b.prio).rank;
+      });
       document.getElementById('shopItemsList').innerHTML = sorted.length
-        ? sorted.map(item => `
+        ? sorted.map(item => {
+            const pm = getPrio(item.prio);
+            return `
             <div class="list-item">
               <div class="list-left">
                 <button class="checkbox-btn ${item.done ? 'checked' : ''}" onclick="toggleShop('${item.id}')">${item.done ? '✓' : ''}</button>
                 <div class="item-info">
                   <div class="item-title" style="${item.done ? 'text-decoration:line-through;opacity:0.5' : ''}">${escapeHtml(item.text)}</div>
-                  <div class="item-sub"><span class="badge b-teal">${item.cat}</span> • 👤 ${escapeHtml(item.by)}</div>
+                  <div class="item-sub" style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-top:2px;">
+                    <button class="badge ${pm.cls} prio-btn" onclick="cycleShopPrio('${item.id}')" title="اضغط لتغيير الأولوية">${pm.label}</button>
+                    <span class="badge b-teal">${item.cat}</span>
+                    <span>• 👤 ${escapeHtml(item.by)}</span>
+                  </div>
                 </div>
               </div>
               <button class="mini-btn" onclick="deleteShop('${item.id}')">🗑️</button>
-            </div>`).join('')
-        : '<div class="empty-state">القائمة فاضية — اكتب أو سجّل بالصوت أي طلب ناقص.</div>';
+            </div>`;
+          }).join('')
+        : '<div class="empty-state">مفيش طلبات في الفلتر ده حالياً.</div>';
     }
 
     function startShopVoice() {
@@ -1009,7 +1088,8 @@
       const pending = state.shopping.filter(x => !x.done);
       if (!pending.length) return showToast('مفيش طلبات ناقصة');
       let msg = '🛒 *طلبات البيت الناقصة:*\n\n';
-      pending.forEach(p => { msg += `• ${p.text} (${p.cat})\n`; });
+      const sortedWa = [...pending].sort((a, b) => getPrio(a.prio).rank - getPrio(b.prio).rank);
+      sortedWa.forEach(p => { msg += `• ${getPrio(p.prio).label} | ${p.text} (${p.cat})\n`; });
       window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
     }
 
